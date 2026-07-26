@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>フリーランス時給逆算・目標年収計算機</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-white min-h-screen">
+<div class="max-w-2xl mx-auto p-4">
+  <h1 class="text-2xl font-bold text-center mb-1 text-violet-400">💼 フリーランス 時給逆算計算機</h1>
+  <p class="text-center text-slate-400 text-sm mb-6">目標年収から必要な時給・月収・プロジェクト本数を逆算</p>
+
+  <div class="bg-slate-800 rounded-xl p-5 mb-6 space-y-4">
+    <h2 class="text-sm font-bold text-slate-300">目標・稼働条件</h2>
+    <div class="grid grid-cols-2 gap-3">
+      <div>
+        <label class="text-xs text-slate-400 block mb-1">目標年収（手取り）万円</label>
+        <input id="inp-target" type="number" min="100" max="5000" value="600" class="w-full bg-slate-700 rounded px-3 py-2 text-sm text-white" aria-label="目標年収万円">
+      </div>
+      <div>
+        <label class="text-xs text-slate-400 block mb-1">月稼働日数（日/月）</label>
+        <input id="inp-days-per-month" type="number" min="1" max="31" value="20" class="w-full bg-slate-700 rounded px-3 py-2 text-sm text-white" aria-label="月稼働日数">
+      </div>
+      <div>
+        <label class="text-xs text-slate-400 block mb-1">1日稼働時間（時間）</label>
+        <input id="inp-hours-per-day" type="number" min="1" max="16" step="0.5" value="6" class="w-full bg-slate-700 rounded px-3 py-2 text-sm text-white" aria-label="1日稼働時間">
+      </div>
+      <div>
+        <label class="text-xs text-slate-400 block mb-1">月間経費（万円）</label>
+        <input id="inp-monthly-expense" type="number" min="0" max="200" value="5" class="w-full bg-slate-700 rounded px-3 py-2 text-sm text-white" aria-label="月間経費万円">
+      </div>
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+      <div>
+        <label class="text-xs text-slate-400 block mb-1">社会保険料率（%）</label>
+        <input id="inp-insurance" type="number" min="0" max="50" step="0.1" value="15" class="w-full bg-slate-700 rounded px-3 py-2 text-sm text-white" aria-label="社会保険料率パーセント">
+        <p class="text-xs text-slate-600 mt-1">国民健康保険+国民年金の目安: 約15〜20%</p>
+      </div>
+      <div>
+        <label class="text-xs text-slate-400 block mb-1">実効税率（%）</label>
+        <input id="inp-tax" type="number" min="0" max="50" step="0.1" value="20" class="w-full bg-slate-700 rounded px-3 py-2 text-sm text-white" aria-label="実効税率パーセント">
+        <p class="text-xs text-slate-600 mt-1">所得税+住民税の実効税率目安</p>
+      </div>
+    </div>
+    <button id="btn-calc" class="w-full bg-violet-600 hover:bg-violet-500 text-white font-bold rounded-lg py-2" aria-label="逆算する">💼 逆算する</button>
+  </div>
+
+  <!-- Results -->
+  <div id="result-area" class="hidden space-y-4">
+    <!-- Main metrics -->
+    <div class="grid grid-cols-2 gap-4">
+      <div class="bg-violet-900 rounded-xl p-5 text-center">
+        <div class="text-xs text-violet-300 mb-1">必要時給</div>
+        <div class="text-3xl font-bold text-white" id="res-hourly-rate">—</div>
+        <div class="text-xs text-violet-400">円/時間</div>
+      </div>
+      <div class="bg-blue-900 rounded-xl p-5 text-center">
+        <div class="text-xs text-blue-300 mb-1">必要月収（税前）</div>
+        <div class="text-3xl font-bold text-white" id="res-monthly-gross">—</div>
+        <div class="text-xs text-blue-400">万円/月</div>
+      </div>
+    </div>
+
+    <!-- Breakdown -->
+    <div class="bg-slate-800 rounded-xl p-5">
+      <h2 class="font-bold text-violet-300 mb-4">📊 収支内訳（月次）</h2>
+      <div id="breakdown-content" class="space-y-2"></div>
+    </div>
+
+    <!-- Project count simulation -->
+    <div class="bg-slate-800 rounded-xl p-5">
+      <h2 class="font-bold text-yellow-300 mb-4">📦 プロジェクト本数シミュレーション</h2>
+      <div id="project-content" class="space-y-3"></div>
+    </div>
+
+    <!-- Hourly rate ladder -->
+    <div class="bg-slate-800 rounded-xl p-5">
+      <h2 class="font-bold text-green-300 mb-4">📈 時給別 年収予測</h2>
+      <div id="ladder-content" class="space-y-2"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  function fmt(n) { return Math.round(n).toLocaleString('ja-JP'); }
+  function fmtW(n) { return (Math.round(n * 10) / 10).toFixed(1); }
+
+  function row(label, val, cls) {
+    const div = document.createElement('div');
+    div.className = 'flex justify-between py-1.5 border-b border-slate-700';
+    const s1 = document.createElement('span'); s1.className = 'text-sm text-slate-400'; s1.textContent = label;
+    const s2 = document.createElement('span'); s2.className = 'text-sm ' + (cls || 'text-white'); s2.textContent = val;
+    div.appendChild(s1); div.appendChild(s2); return div;
+  }
+
+  document.getElementById('btn-calc').addEventListener('click', () => {
+    const targetNetAnnual = parseFloat(document.getElementById('inp-target').value) || 600; // 万円
+    const daysPerMonth = parseFloat(document.getElementById('inp-days-per-month').value) || 20;
+    const hoursPerDay = parseFloat(document.getElementById('inp-hours-per-day').value) || 6;
+    const monthlyExpense = parseFloat(document.getElementById('inp-monthly-expense').value) || 5;
+    const insuranceRate = parseFloat(document.getElementById('inp-insurance').value) / 100 || 0.15;
+    const taxRate = parseFloat(document.getElementById('inp-tax').value) / 100 || 0.20;
+
+    const hoursPerMonth = daysPerMonth * hoursPerDay;
+    const targetNetMonthly = targetNetAnnual / 12; // 万円
+
+    // Gross = net + insurance + tax (simplified: net / (1 - taxRate - insuranceRate) + expense)
+    const deductionRate = taxRate + insuranceRate;
+    // net = gross - expense - gross * deductionRate
+    // gross * (1 - deductionRate) = net + expense
+    const monthlyGross = (targetNetMonthly + monthlyExpense) / (1 - deductionRate);
+    const hourlyRate = Math.round((monthlyGross * 10000) / hoursPerMonth);
+
+    const monthlyInsurance = monthlyGross * insuranceRate;
+    const monthlyTax = monthlyGross * taxRate;
+    const monthlyNet = monthlyGross - monthlyExpense - monthlyInsurance - monthlyTax;
+    const annualNet = monthlyNet * 12;
+
+    document.getElementById('res-hourly-rate').textContent = fmt(hourlyRate);
+    document.getElementById('res-monthly-gross').textContent = fmtW(monthlyGross);
+
+    const breakdown = document.getElementById('breakdown-content');
+    breakdown.innerHTML = '';
+    [
+      ['月間売上（税前・経費前）', fmtW(monthlyGross) + '万円', 'font-bold text-white'],
+      ['　経費', '−' + fmtW(monthlyExpense) + '万円', 'text-orange-300'],
+      ['　社会保険料（' + Math.round(insuranceRate*100) + '%）', '−' + fmtW(monthlyInsurance) + '万円', 'text-red-300'],
+      ['　所得税・住民税（' + Math.round(taxRate*100) + '%）', '−' + fmtW(monthlyTax) + '万円', 'text-red-300'],
+      ['月手取り', fmtW(monthlyNet) + '万円', 'text-green-300 font-bold text-lg'],
+      ['年手取り（概算）', fmtW(annualNet) + '万円', 'text-green-400 font-bold'],
+      ['月稼働時間', hoursPerMonth + '時間/月', ''],
+      ['必要時給', fmt(hourlyRate) + '円/時間', 'text-violet-300 font-bold text-lg'],
+    ].forEach(args => breakdown.appendChild(row(...args)));
+
+    // Project simulation
+    const projContainer = document.getElementById('project-content');
+    projContainer.innerHTML = '';
+    [50000, 100000, 200000, 300000, 500000].forEach(projPrice => {
+      const needed = Math.ceil((monthlyGross * 10000) / projPrice);
+      const div = document.createElement('div');
+      div.className = 'flex justify-between items-center py-2 border-b border-slate-700';
+      const s1 = document.createElement('span'); s1.className = 'text-sm text-slate-300';
+      s1.textContent = fmt(projPrice) + '円のプロジェクト';
+      const s2 = document.createElement('span'); s2.className = 'text-sm font-bold ' + (needed <= 3 ? 'text-green-400' : needed <= 6 ? 'text-yellow-400' : 'text-red-400');
+      s2.textContent = '月' + needed + '本';
+      div.appendChild(s1); div.appendChild(s2);
+      projContainer.appendChild(div);
+    });
+
+    // Hourly rate ladder
+    const ladderContainer = document.getElementById('ladder-content');
+    ladderContainer.innerHTML = '';
+    [1000, 2000, 3000, 5000, 8000, 10000, 15000, 20000].forEach(hr => {
+      const annualGross = hr * hoursPerMonth * 12 / 10000;
+      const annualExpense = monthlyExpense * 12;
+      const net = (annualGross - annualExpense) * (1 - deductionRate);
+      const isTarget = hr >= hourlyRate && hr < hourlyRate * 1.5;
+      const div = document.createElement('div');
+      div.className = 'flex justify-between items-center py-1.5 border-b border-slate-700 ' + (isTarget ? 'bg-violet-900/30 px-2 rounded' : '');
+      const s1 = document.createElement('span'); s1.className = 'text-sm ' + (isTarget ? 'text-violet-300 font-bold' : 'text-slate-400');
+      s1.textContent = fmt(hr) + '円/h';
+      const s2 = document.createElement('span'); s2.className = 'text-sm ' + (net >= targetNetAnnual ? 'text-green-400' : 'text-slate-500');
+      s2.textContent = '年手取り約' + fmtW(net) + '万円';
+      if (isTarget) { const tag = document.createElement('span'); tag.className = 'text-xs bg-violet-600 text-white px-1.5 py-0.5 rounded ml-2'; tag.textContent = '目標'; s1.appendChild(tag); }
+      div.appendChild(s1); div.appendChild(s2);
+      ladderContainer.appendChild(div);
+    });
+
+    document.getElementById('result-area').classList.remove('hidden');
+  });
+
+  document.getElementById('btn-calc').click();
+})();
+</script>
+</body>
+</html>
